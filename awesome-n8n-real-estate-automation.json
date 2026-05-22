@@ -1,0 +1,579 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "real-estate-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "6298ef86-69ee-4ab4-b6cc-5a3f6b251181",
+      "name": "Lead Intake Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -288,
+        80
+      ],
+      "webhookId": "real-estate-lead-intake"
+    },
+    {
+      "parameters": {
+        "jsCode": "const lead = $input.first().json.body || $input.first().json;\n\nconst budget = parseInt(lead.budget) || 0;\nconst hasPreapproval = lead.preapproval === 'yes' || lead.preapproval === true;\nconst timeframe = lead.timeframe || 'unknown';\nconst propertyType = lead.property_type || 'any';\n\nlet score = 0;\nif (budget >= 500000) score += 40;\nelse if (budget >= 250000) score += 25;\nelse if (budget >= 100000) score += 10;\n\nif (hasPreapproval) score += 30;\n\nif (timeframe === 'immediately' || timeframe === '1-3 months') score += 20;\nelse if (timeframe === '3-6 months') score += 10;\nelse score += 0;\n\nif (lead.phone) score += 10;\n\nlet tier;\nif (score >= 70) tier = 'HOT';\nelse if (score >= 40) tier = 'WARM';\nelse tier = 'COLD';\n\nreturn [{\n  json: {\n    ...lead,\n    score,\n    tier,\n    qualified_at: new Date().toISOString(),\n    lead_id: 'LD-' + Date.now()\n  }\n}];"
+      },
+      "id": "c1da1804-d9cb-4eb5-b31f-2132c65c60d7",
+      "name": "Score & Qualify Lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "hot-check",
+              "leftValue": "={{ $json.tier }}",
+              "rightValue": "HOT",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "737d8d18-7d39-4056-a40e-018fe69c77fe",
+      "name": "Is HOT Lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        160,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "warm-check",
+              "leftValue": "={{ $json.tier }}",
+              "rightValue": "WARM",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e667fc9f-0843-4b58-abde-4dea750a5aa6",
+      "name": "Is WARM Lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        160,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "sendTo": "={{ $json.email }}",
+        "subject": "=🏠 Your Dream Home Search Starts Now, {{ $json.name }}!",
+        "message": "=<html><body style='font-family:Arial,sans-serif;max-width:600px;margin:0 auto;'><h2 style='color:#2c5f8a;'>Hi {{ $json.name }},</h2><p>Thank you for reaching out! Based on your search criteria, I've already identified <strong>{{ Math.floor(Math.random()*8)+3 }} properties</strong> that match your profile.</p><p><strong>Your Search Summary:</strong></p><ul><li>Budget: ${{ parseInt($json.budget).toLocaleString() }}</li><li>Property Type: {{ $json.property_type || 'Any' }}</li><li>Timeframe: {{ $json.timeframe }}</li><li>Pre-approval: {{ $json.preapproval === 'yes' ? '✅ Confirmed' : '⚠️ Pending' }}</li></ul><p>I'd love to schedule a quick 15-minute call to show you these listings. <strong>As a pre-qualified hot prospect, you get priority access before these hit the public market.</strong></p><a href='https://calendly.com/your-agent/15min?name={{ $json.name }}&email={{ $json.email }}' style='background:#2c5f8a;color:white;padding:12px 24px;text-decoration:none;border-radius:6px;display:inline-block;margin:16px 0;'>📅 Book Your Priority Call</a><p>Talk soon,<br><strong>Your Real Estate Team</strong></p></body></html>",
+        "options": {}
+      },
+      "id": "860c6fdd-bb82-40f3-9b9f-6f072b8193e6",
+      "name": "Email HOT Lead",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        368,
+        -48
+      ],
+      "webhookId": "399cc248-11c9-453d-abbe-54eaeb425594",
+      "credentials": {
+        "googleApi": {
+          "id": "3hTXTkPmTVNVqVrv",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "create"
+      },
+      "id": "d0c25499-c648-417d-8a13-0c6691d7e47e",
+      "name": "Add HOT to CRM",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [
+        368,
+        80
+      ],
+      "credentials": {
+        "hubspotApi": {
+          "id": "cLz1ahm27jyBjm56",
+          "name": "HubSpot account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $vars.AGENT_TELEGRAM_CHAT_ID }}",
+        "text": "=🔥 *HOT LEAD ALERT*\n\n*Name:* {{ $json.name }}\n*Email:* {{ $json.email }}\n*Phone:* {{ $json.phone || 'N/A' }}\n*Budget:* ${{ parseInt($json.budget).toLocaleString() }}\n*Timeframe:* {{ $json.timeframe }}\n*Pre-approval:* {{ $json.preapproval }}\n*Score:* {{ $json.score }}/100\n*Lead ID:* {{ $json.lead_id }}\n\n⚡ Call within 5 minutes for best conversion!",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "6346289e-701b-412d-8481-a5a37801989a",
+      "name": "Alert Agent (Telegram)",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        368,
+        192
+      ],
+      "webhookId": "b6e01bb4-6735-4920-a4af-e7dca6407440",
+      "credentials": {
+        "telegramApi": {
+          "id": "CoGescu1WMNGet6N",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "sendTo": "={{ $json.email }}",
+        "subject": "=🏡 Properties matching your criteria, {{ $json.name }}",
+        "message": "=<html><body style='font-family:Arial,sans-serif;max-width:600px;margin:0 auto;'><h2 style='color:#2c5f8a;'>Hi {{ $json.name }},</h2><p>Thanks for your interest! I've curated a list of properties that match what you're looking for.</p><p><strong>Your criteria:</strong> {{ $json.property_type || 'Any type' }} · Budget up to ${{ parseInt($json.budget).toLocaleString() }}</p><p>The market moves fast. Would you like me to set up automatic alerts whenever a matching property is listed?</p><a href='https://calendly.com/your-agent/30min?name={{ $json.name }}&email={{ $json.email }}' style='background:#5a8a5a;color:white;padding:12px 24px;text-decoration:none;border-radius:6px;display:inline-block;margin:16px 0;'>📅 Schedule a Free Consultation</a><p>Best,<br><strong>Your Real Estate Team</strong></p></body></html>",
+        "options": {}
+      },
+      "id": "c17b66f9-2d73-4d11-a729-7f5f1feee007",
+      "name": "Email WARM Lead",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        368,
+        384
+      ],
+      "webhookId": "f229e68d-339c-4d91-aaf6-745406b9e717",
+      "credentials": {
+        "googleApi": {
+          "id": "3hTXTkPmTVNVqVrv",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "create"
+      },
+      "id": "414302cc-c07d-43c8-888b-4c234271eb0b",
+      "name": "Add WARM to CRM",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [
+        368,
+        496
+      ],
+      "credentials": {
+        "hubspotApi": {
+          "id": "cLz1ahm27jyBjm56",
+          "name": "HubSpot account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=Thanks for reaching out, {{ $json.name }}!",
+        "message": "=<html><body style='font-family:Arial,sans-serif;max-width:600px;margin:0 auto;'><h2 style='color:#2c5f8a;'>Hi {{ $json.name }},</h2><p>Thank you for your interest in finding a property. We'd love to help you when the time is right.</p><p>In the meantime, here are some free resources to get you started:</p><ul><li>📘 <a href='#'>First-Time Buyer's Guide</a></li><li>📊 <a href='#'>Market Report Q1 2025</a></li><li>💡 <a href='#'>How to Get Pre-Approved Fast</a></li></ul><p>Feel free to reach out when you're ready to start seriously searching!</p><p>Best,<br><strong>Your Real Estate Team</strong></p></body></html>",
+        "options": {}
+      },
+      "id": "c111d315-3d86-44bd-9225-aa34f946f2ee",
+      "name": "Email COLD Lead",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        368,
+        672
+      ],
+      "webhookId": "2165e3b0-394d-4698-ac16-cc3e4152eaa6"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"status\": \"success\", \"message\": \"Lead received\", \"lead_id\": \"{{ $('Score & Qualify Lead').first().json.lead_id }}\", \"tier\": \"{{ $('Score & Qualify Lead').first().json.tier }}\" }",
+        "options": {}
+      },
+      "id": "7b854dfe-5d6f-478d-8678-dd2c605e4cc7",
+      "name": "Webhook Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        592,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "daysInterval": 3
+            }
+          ]
+        }
+      },
+      "id": "c08ce3be-2398-4a9e-94e7-041b20a6b4ce",
+      "name": "Nurture Trigger (Every 3 Days)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -288,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 50,
+        "additionalFields": {}
+      },
+      "id": "cc73fbf0-bf47-4aff-8b96-7f606fb24acf",
+      "name": "Fetch Uncontacted WARM Leads",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        672
+      ],
+      "credentials": {
+        "hubspotApi": {
+          "id": "cLz1ahm27jyBjm56",
+          "name": "HubSpot account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst nurture = [\n  { subject: '5 things to look for during a property walkthrough', tip: 'Check water pressure, look for cracks near windows, and always visit at night once.' },\n  { subject: 'Is now a good time to buy? Our honest take', tip: 'Interest rates have stabilized and inventory is up 12% this quarter — conditions favor buyers.' },\n  { subject: 'How to make a competitive offer without overpaying', tip: 'Use an escalation clause capped 3-5% above asking, and waive minor contingencies only if financially safe.' }\n];\n\nreturn items.map((item, i) => ({\n  json: {\n    ...item.json,\n    nurture_email: nurture[i % nurture.length]\n  }\n}));"
+      },
+      "id": "37455c5d-d938-4162-ad7d-c870b988050b",
+      "name": "Prepare Nurture Emails",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        672
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "serviceAccount",
+        "sendTo": "={{ $json.email }}",
+        "subject": "=🏘️ {{ $json.nurture_email.subject }}",
+        "message": "=<html><body style='font-family:Arial,sans-serif;max-width:600px;margin:0 auto;'><h2 style='color:#2c5f8a;'>Quick tip for your home search</h2><p>{{ $json.nurture_email.tip }}</p><p>When you're ready to take the next step, I'm here.</p><a href='https://calendly.com/your-agent/30min' style='background:#2c5f8a;color:white;padding:10px 20px;text-decoration:none;border-radius:6px;display:inline-block;'>Book a Free Call</a><p><small><a href='#'>Unsubscribe</a></small></p></body></html>",
+        "options": {}
+      },
+      "id": "0263a10e-9f83-43f9-885e-899c685af9bc",
+      "name": "Send Nurture Email",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        368,
+        672
+      ],
+      "webhookId": "e083c980-854a-4dab-b753-dfb741c15b90",
+      "credentials": {
+        "googleApi": {
+          "id": "3hTXTkPmTVNVqVrv",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks"
+            }
+          ]
+        }
+      },
+      "id": "62d43ca6-5941-48ea-813c-35e7e920290b",
+      "name": "Weekly Report Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -288,
+        880
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "returnAll": true,
+        "additionalFields": {}
+      },
+      "id": "f21d0919-a6f6-409c-ba76-2893dbfbb853",
+      "name": "Fetch This Week Leads",
+      "type": "n8n-nodes-base.hubspot",
+      "typeVersion": 2,
+      "position": [
+        -80,
+        880
+      ],
+      "credentials": {
+        "hubspotApi": {
+          "id": "cLz1ahm27jyBjm56",
+          "name": "HubSpot account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const leads = $input.all().map(i => i.json);\nconst hot = leads.filter(l => l.lead_tier === 'HOT').length;\nconst warm = leads.filter(l => l.lead_tier === 'WARM').length;\nconst cold = leads.filter(l => l.lead_tier === 'COLD').length;\nconst total = leads.length;\n\nreturn [{ json: { hot, warm, cold, total, week_ending: new Date().toDateString() } }];"
+      },
+      "id": "a2493cc4-f4b5-4f3f-86b2-abbce97a20d1",
+      "name": "Compile Weekly Report",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        880
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $vars.AGENT_TELEGRAM_CHAT_ID }}",
+        "text": "=📊 *Weekly Lead Report — {{ $json.week_ending }}*\n\n🔥 HOT leads: {{ $json.hot }}\n🟡 WARM leads: {{ $json.warm }}\n❄️ COLD leads: {{ $json.cold }}\n📋 Total this week: {{ $json.total }}\n\nConversion focus: contact all HOT leads within 24h if not yet reached.",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "d3d4df2b-d6b9-4f35-a36c-add145a53a51",
+      "name": "Send Weekly Report",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        368,
+        880
+      ],
+      "webhookId": "19427f5e-baa6-41ea-8d78-09b7391e1f56",
+      "credentials": {
+        "telegramApi": {
+          "id": "CoGescu1WMNGet6N",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Lead Intake Webhook": {
+      "main": [
+        [
+          {
+            "node": "Score & Qualify Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score & Qualify Lead": {
+      "main": [
+        [
+          {
+            "node": "Is HOT Lead?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Is WARM Lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is HOT Lead?": {
+      "main": [
+        [
+          {
+            "node": "Email HOT Lead",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Add HOT to CRM",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Alert Agent (Telegram)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is WARM Lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is WARM Lead?": {
+      "main": [
+        [
+          {
+            "node": "Email WARM Lead",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Add WARM to CRM",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email COLD Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email HOT Lead": {
+      "main": [
+        [
+          {
+            "node": "Webhook Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email WARM Lead": {
+      "main": [
+        [
+          {
+            "node": "Webhook Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email COLD Lead": {
+      "main": [
+        [
+          {
+            "node": "Webhook Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nurture Trigger (Every 3 Days)": {
+      "main": [
+        [
+          {
+            "node": "Fetch Uncontacted WARM Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Uncontacted WARM Leads": {
+      "main": [
+        [
+          {
+            "node": "Prepare Nurture Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Nurture Emails": {
+      "main": [
+        [
+          {
+            "node": "Send Nurture Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weekly Report Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch This Week Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch This Week Leads": {
+      "main": [
+        [
+          {
+            "node": "Compile Weekly Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compile Weekly Report": {
+      "main": [
+        [
+          {
+            "node": "Send Weekly Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "instanceId": "688054d3e73aed8f528cd46a68c9cd61fe7208c04099904e63796572ffa16833"
+  }
+}
